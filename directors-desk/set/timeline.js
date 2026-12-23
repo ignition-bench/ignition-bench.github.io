@@ -252,14 +252,7 @@ sceneNameIn.addEventListener("input", () => { CAST.sceneName = sceneNameIn.value
 sceneNameIn.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") sceneNameIn.blur(); });
 document.getElementById("scene-save").addEventListener("click", sceneSave);
 document.getElementById("scene-open").addEventListener("click", () => document.getElementById("scene-input").click());
-document.getElementById("scene-input").addEventListener("change", e => {
-  const f = e.target.files[0]; if (!f) return;
-  readTextFile(f, txt => {
-    let ok = false; try { ok = castLoadObj(JSON.parse(txt)); } catch(err){}
-    if (ok){ CAST.savedSig = castSig(); fileCard("scene", f.name, sceneDetail(), true); } else showToast(t("sceneBad"));
-  });
-  e.target.value = "";
-});
+document.getElementById("scene-input").addEventListener("change", e => { openFiles(e.target.files); e.target.value = ""; });
 
 window.addEventListener("keydown", e => {
   if (APP.screen !== "set" || typingNow()) return;

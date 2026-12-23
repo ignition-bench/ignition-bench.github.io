@@ -9,8 +9,9 @@ function saveTextFile(filename, text, mime){
 function saveDataUrl(filename, url){
   const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
 }
-function readTextFile(file, onText){
+function readTextFile(file, onText, onFail){
   const reader = new FileReader();
   reader.onload = ()=> onText(reader.result);
+  if (onFail) reader.onerror = ()=> onFail(reader.error);
   reader.readAsText(file);
 }

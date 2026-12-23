@@ -49,7 +49,7 @@ function clampToBoard(pt){
   return { x: Math.max(0, Math.min(boardW(), pt.x)), y: Math.max(0, Math.min(boardH(), pt.y)) };
 }
 
-function showToast(msg){ toast.textContent=msg; toast.classList.add("show"); clearTimeout(showToast._t); showToast._t=setTimeout(()=>toast.classList.remove("show"),1600); }
+function showToast(msg, ms){ toast.textContent=msg; toast.classList.add("show"); clearTimeout(showToast._t); showToast._t=setTimeout(()=>toast.classList.remove("show"),ms||1600); }
 function makeSvgEl(name, attrs){ const n=document.createElementNS(SVGNS,name); for(const k in attrs) n.setAttribute(k, attrs[k]); return n; }
 function screenToCanvas(cx,cy){ const r=svg.getBoundingClientRect(); return {x:(cx-r.left-panX)/scale, y:(cy-r.top-panY)/scale}; }
 function applyTransform(){ world.setAttribute("transform", `translate(${panX} ${panY}) scale(${scale})`); document.getElementById("zoom-pct").textContent = Math.round(scale*100)+"%"; }
@@ -517,16 +517,41 @@ document.getElementById("save-btn").addEventListener("click", ()=>{
   FLOW.setSavedSig = setToJson();
   fileCard("set", fname, setDetail());
 });
+function openFileKind(o){
+  if (!o || typeof o !== "object" || Array.isArray(o)) return "";
+  if (o.kind === "dd-scene") return Array.isArray(o.actors) ? "scene" : "";
+  if (o.kind || !Array.isArray(o.elements) || !o.elements.every(e => e && typeof e === "object" && typeof e.type === "string")) return "";
+  return o.boardCols || o.ceilingOn !== undefined || o.elements.some(e => e.type === "wall") ? "set" : "";
+}
+function openFiles(fileList){
+  const files = [...fileList]; if (!files.length) return;
+  Promise.all(files.map(f => new Promise(done => readTextFile(f, txt => {
+    let o = null; try { o = JSON.parse(String(txt).replace(/^\uFEFF/, "")); } catch(err){}
+    done({ name: f.name, o, kind: openFileKind(o) });
+  }, () => done({ name: f.name, o: null, kind: "" }))))).then(openParsed);
+}
+function openParsed(list){
+  const scenes = list.filter(x => x.kind === "scene"), sets = list.filter(x => x.kind === "set"), bad = list.filter(x => !x.kind);
+  const sc = scenes[0], st = (sc && sets.find(x => x.o.name && x.o.name === sc.o.set)) || sets[0];
+  const before = histSnap(), depth = undoStack.length, setBefore = setToJson();
+  let okSet = false, okScene = false;
+  try {
+    if (st){ loadSetData(st.o); okSet = true; }
+    if (sc) okScene = castLoadObj(sc.o);
+  } catch(err){
+    loadSetData(JSON.parse(setBefore)); histLoad(before); undoStack.length = Math.min(undoStack.length, depth); render(); updatePropPanel();
+    okSet = okScene = false; bad.push(...[st, sc].filter(Boolean));
+  }
+  if (okSet && okScene) while (undoStack.length > 1 && undoStack[undoStack.length - 1] !== before) undoStack.pop();
+  if (okScene) CAST.savedSig = castSig();
+  if (okSet && okScene) fileCard("both", st.name + " + " + sc.name, setDetail() + " · " + sceneDetail(), true);
+  else if (okSet) fileCard("set", st.name, setDetail(), true);
+  else if (okScene) fileCard("scene", sc.name, sceneDetail(), true);
+  const extra = okSet || okScene ? sets.length + scenes.length - (okSet ? 1 : 0) - (okScene ? 1 : 0) : 0;
+  if (bad.length) showToast(t("openUnknown").replace("{f}", bad.map(x => x.name).join(", ")), 5000);
+  else if (extra > 0) showToast(t("openExtra").replace("{n}", extra), 4000);
+}
 document.getElementById("open-btn").addEventListener("click", ()=> document.getElementById("open-input").click());
-document.getElementById("open-input").addEventListener("change", (e)=>{
-  const file = e.target.files[0]; if(!file) return;
-  readTextFile(file, (text)=>{
-    try{
-      loadSetData(JSON.parse(text));
-      fileCard("set", file.name, setDetail(), true);
-    }catch(err){ alert(t("cantReadFile")+err.message); }
-  });
-  e.target.value="";
-});
+document.getElementById("open-input").addEventListener("change", (e)=>{ openFiles(e.target.files); e.target.value=""; });
 
 function setDetail(){ const w = elements.filter(e => e.type === "wall").length; return t("sumWalls") + " " + w + " · " + t("sumObjects") + " " + (elements.length - w); }
